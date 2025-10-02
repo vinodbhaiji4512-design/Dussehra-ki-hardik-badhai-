@@ -1,0 +1,221 @@
+<!doctype html>
+
+<html lang="hi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Happy Dussehra — Shareable Greeting with Fire Crackers & Sound</title>
+  <style>
+    :root{--bg:#0b0b12;--card:#111217;--accent:#ffb300}
+    html,body{height:100%;margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,'Noto Sans',sans-serif;background:linear-gradient(180deg,#05050a 0%, #0b0b12 60%);color:#fff;overflow:hidden}
+    .wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;position:relative}
+    .card{background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(255,255,255,0.01));backdrop-filter:blur(6px);border-radius:14px;padding:18px;max-width:740px;width:100%;box-shadow:0 10px 30px rgba(0,0,0,0.6);position:relative;z-index:2}
+    .gif{width:100%;border-radius:10px;display:block}
+    .controls{display:flex;gap:8px;margin-top:12px;align-items:center}
+    input.name{flex:1;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.08);background:transparent;color:inherit;font-size:16px}
+    button{padding:10px 14px;border-radius:8px;border:none;cursor:pointer;background:var(--accent);color:#111;font-weight:600}
+    .links{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+    .small{font-size:13px;color:rgba(255,255,255,0.7)}
+    .message{margin-top:14px;font-size:18px;text-align:center}
+    .fireworks-container{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:1;overflow:hidden}
+    .firework{position:absolute;width:6px;height:6px;border-radius:50%;background:yellow;animation:explode 1.5s ease-out forwards}
+    @keyframes explode {
+      0% {transform:translate(0,0) scale(1);opacity:1}
+      100% {transform:translate(var(--dx),var(--dy)) scale(0.5);opacity:0}
+    }
+    .footer{margin-top:12px;font-size:13px;color:rgba(255,255,255,0.6);text-align:center}
+    .share-btn{padding:8px 10px;border-radius:8px;background:transparent;border:1px solid rgba(255,255,255,0.08);cursor:pointer;color:inherit}
+    .sound-toggle{margin-left:6px;padding:8px;border-radius:8px;background:transparent;border:1px solid rgba(255,255,255,0.08);cursor:pointer}
+    .hint{font-size:12px;color:rgba(255,255,255,0.6);margin-top:6px;text-align:center}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card" id="card">
+      <img id="gimg" src="Happy-Dussehra-GIF-1.gif" alt="Happy Dussehra" class="gif">
+      <div class="controls">
+        <input id="nameInput" class="name" placeholder="Apna naam likhiye (Example: Vinod)" maxlength="40" />
+        <button id="genBtn">Link Generate karo</button>
+        <button id="playSoundBtn" class="sound-toggle">Play Sounds</button>
+      </div>
+      <div class="links" id="linksRow"></div>
+      <div class="message" id="messageArea">Dussehra ki hardik shubhkamnaye!</div>
+      <div class="hint" id="hintText">(Mobile browsers ko sound play karne ke लिए कभी-कभी "Play Sounds" बटन दबाना पड़ता है)</div>
+      <div class="footer">Share karne ke liye kisi app ko choose karein — WhatsApp, Telegram, SMS, Email ya Web Share (agar available ho).</div>
+    </div>
+    <div class="fireworks-container" id="fireworks"></div>
+  </div>  <script>
+    // CONFIG
+    const BURSTS = 5; // user asked for 5 bursts
+    const PARTICLES_PER_BURST = 30;
+    const SFX_VOLUME = 0.45; // normal volume for burst sound
+    const LOOP_VOLUME = 0.18; // gentle background loop volume
+    const POP_SOUND_FILE = 'firework-pop.mp3'; // upload this file to GitHub along with HTML
+    const LOOP_SOUND_FILE = 'firework-loop.mp3'; // gentle background loop
+
+    const nameInput = document.getElementById('nameInput');
+    const genBtn = document.getElementById('genBtn');
+    const linksRow = document.getElementById('linksRow');
+    const messageArea = document.getElementById('messageArea');
+    const fireworks = document.getElementById('fireworks');
+    const playSoundBtn = document.getElementById('playSoundBtn');
+    const hintText = document.getElementById('hintText');
+    const maxLen = 40;
+
+    // Audio objects
+    let popSound = new Audio(POP_SOUND_FILE);
+    popSound.preload = 'auto';
+    popSound.volume = SFX_VOLUME;
+
+    let loopSound = new Audio(LOOP_SOUND_FILE);
+    loopSound.preload = 'auto';
+    loopSound.loop = true;
+    loopSound.volume = LOOP_VOLUME;
+
+    let audioStarted = false;
+
+    function tryStartAudio(){
+      if(audioStarted) return;
+      // start loop sound and keep it paused if play fails
+      loopSound.play().then(()=>{
+        audioStarted = true;
+        playSoundBtn.textContent = 'Sounds On';
+      }).catch(()=>{
+        // user gesture required — do nothing
+      });
+    }
+
+    playSoundBtn.addEventListener('click', async ()=>{
+      try{
+        await loopSound.play();
+        audioStarted = true; playSoundBtn.textContent='Sounds On'; hintText.textContent='Sounds active';
+      }catch(e){
+        // try to resume on user gesture
+        try{ await loopSound.play(); audioStarted=true; playSoundBtn.textContent='Sounds On'; hintText.textContent='Sounds active'; }catch(e){}
+      }
+    });
+
+    function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+    function getParam(name){return new URL(location.href).searchParams.get(name);}
+
+    function showGreeting(sender){
+      sender = sender ? sender.trim().slice(0,maxLen) : '';
+      if(sender){
+        messageArea.innerHTML = `🎉 Dussehra ki hardik shubhkamnaye 🎉<br><strong>${esc(sender)}</strong> ki or se aap aur aapke parivaar aur mitron ko!`;
+      } else {
+        messageArea.innerHTML = '🎇 Dussehra ki hardik shubhkamnaye! 🎇';
+      }
+      // launch configured number of bursts
+      launchFireworks();
+    }
+
+    function buildLink(name){
+      const u = new URL(location.href);
+      u.searchParams.set('from', name);
+      return u.toString();
+    }
+
+    function createShareButtons(name){
+      linksRow.innerHTML = '';
+      const shareURL = buildLink(name);
+      const text = `Dussehra ki hardik shubhkamnaye! - ${name}
+${shareURL}`;
+      const encoded = encodeURIComponent(text);
+      const items = [
+        {t:'WhatsApp', href:`https://api.whatsapp.com/send?text=${encoded}`},
+        {t:'Telegram', href:`https://t.me/share/url?url=${encodeURIComponent(shareURL)}&text=${encodeURIComponent('Dussehra ki hardik shubhkamnaye! - '+name)}`},
+        {t:'SMS', href:`sms:?&body=${encoded}`},
+        {t:'Email', href:`mailto:?subject=${encodeURIComponent('Dussehra ki hardik shubhkamnaye')}&body=${encoded}`},
+        {t:'Copy Link', href:'#', id:'copy'},
+        {t:'Web Share', href:'#', id:'webshare'}
+      ];
+
+      items.forEach(it=>{
+        const b = document.createElement('button');
+        b.className = 'share-btn';
+        b.textContent = it.t;
+        if(it.id==='copy'){
+          b.onclick=()=>{navigator.clipboard.writeText(shareURL).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent=it.t,1500)})}
+        } else if(it.id==='webshare'){
+          b.onclick=async()=>{
+            if(navigator.share){await navigator.share({title:'Dussehra Wishes',text:`Dussehra ki hardik shubhkamnaye - ${name}`,url:shareURL})}
+            else alert('Web Share supported nahi hai.');
+          }
+        } else {
+          b.onclick=()=>window.open(it.href,'_blank');
+        }
+        linksRow.appendChild(b);
+      });
+    }
+
+    function launchFireworks(){
+      // create BURSTS times
+      for(let i=0;i<BURSTS;i++){
+        setTimeout(()=>createFirework(), i*500);
+      }
+    }
+
+    function createFirework(){
+      const x = Math.random()*window.innerWidth;
+      const y = Math.random()*window.innerHeight*0.5;
+      // play pop sound multiple times slightly staggered for a fuller effect
+      if(audioStarted){
+        try{
+          // play 2 quick pops (2x dhvani feel) using cloned audio objects
+          for(let k=0;k<2;k++){
+            const aud = popSound.cloneNode(); aud.volume = SFX_VOLUME; aud.play().catch(()=>{});
+          }
+        }catch(e){}
+      }
+
+      for(let i=0;i<PARTICLES_PER_BURST;i++){
+        const f = document.createElement('div');
+        f.className='firework';
+        f.style.left=x+'px';
+        f.style.top=y+'px';
+        const angle = Math.random()*2*Math.PI;
+        const dist = 80+Math.random()*120;
+        f.style.setProperty('--dx', Math.cos(angle)*dist+'px');
+        f.style.setProperty('--dy', Math.sin(angle)*dist+'px');
+        f.style.background = `hsl(${Math.random()*80+10},100%,60%)`;
+        fireworks.appendChild(f);
+        setTimeout(()=>f.remove(),1600);
+      }
+    }
+
+    genBtn.addEventListener('click', ()=>{
+      const raw = nameInput.value.trim();
+      if(!raw){alert('Kripya apna naam likhiye');nameInput.focus();return}
+      createShareButtons(raw);
+      navigator.clipboard.writeText(buildLink(raw)).catch(()=>{});
+      genBtn.textContent='Link ready ✅';
+      // Start audio on user gesture (generate click)
+      if(!audioStarted){
+        loopSound.play().then(()=>{audioStarted=true; playSoundBtn.textContent='Sounds On'; hintText.textContent='Sounds active';}).catch(()=>{});
+      }
+      setTimeout(()=>genBtn.textContent='Link Generate karo',2000);
+    });
+
+    nameInput.addEventListener('keydown', e=>{if(e.key==='Enter')genBtn.click()});
+
+    window.addEventListener('load', ()=>{
+      const sender = getParam('from');
+      if(sender){
+        showGreeting(sender);
+        createShareButtons(sender);
+      } else {
+        showGreeting('');
+      }
+    });
+  </script></body>
+</html>
+<script type="text/javascript">
+	atOptions = {
+		'key' : 'fb9d87cc7d7f7eee0f9a179cb28c8f76',
+		'format' : 'iframe',
+		'height' : 60,
+		'width' : 468,
+		'params' : {}
+	};
+</script>
+<script type="text/javascript" src="//www.highperformanceformat.com/fb9d87cc7d7f7eee0f9a179cb28c8f76/invoke.js"></script>
